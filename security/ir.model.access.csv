@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_postgres_pro,postgres pro access,postgres_pro.model_postgres_pro,postgres_pro.group_postgres_pro,1,1,1,1
+access_pdf_export_settings,pdf export settings access,postgres_pro.model_pdf_export_settings,postgres_pro.group_postgres_pro,1,1,1,1
+access_save_query_wizard,save query wizard access,postgres_pro.model_save_query_wizard,postgres_pro.group_postgres_pro,1,1,1,1

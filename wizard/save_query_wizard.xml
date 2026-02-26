@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<odoo>
+    <!-- ═══════════════════════════════════════════════════════════════
+         Save Query Wizard — popup form
+    ════════════════════════════════════════════════════════════════════ -->
+    <record id="save_query_wizard_form_view" model="ir.ui.view">
+        <field name="name">save.query.wizard.form</field>
+        <field name="model">save.query.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Save Query">
+                <sheet>
+
+                    <!-- Title bar -->
+                    <div style="
+                        background:#71639e;border-radius:8px;
+                        padding:14px 18px;margin-bottom:18px;
+                    ">
+                        <span style="
+                            color:#ffffff;font-size:14px;font-weight:700;
+                            letter-spacing:.03em;
+                            font-family:-apple-system,'Segoe UI',Roboto,sans-serif;
+                        ">💾 Save Query</span>
+                    </div>
+
+                    <group>
+                        <!-- Description — required -->
+                        <field name="annotation"
+                               placeholder="e.g. List all active customers with email"
+                               style="font-size:13px;"/>
+
+                        <!-- Required module — optional -->
+                        <field name="required_module"
+                               placeholder="e.g. sale, stock, account  (leave blank for base)"
+                               style="font-size:13px;"/>
+                    </group>
+
+                    <!-- SQL preview (editable) -->
+                    <separator string="SQL Statement"/>
+                    <field name="statement"
+                           nolabel="1"
+                           placeholder="SELECT …"
+                           style="
+                               display:block;width:100%;min-height:140px;
+                               padding:14px;
+                               background:#1e1e2e;color:#cdd6f4;
+                               font-family:'Fira Code','Cascadia Code','Consolas','Monaco',monospace;
+                               font-size:12px;line-height:1.7;
+                               border:none;border-left:4px solid #71639e;
+                               outline:none;resize:vertical;
+                               border-radius:4px;box-sizing:border-box;
+                           "/>
+
+                </sheet>
+
+                <footer>
+                    <button name="action_save"
+                            string="💾  Save Query"
+                            type="object"
+                            class="btn btn-primary"
+                            style="background:#71639e;border-color:#71639e;
+                                font-weight:600;padding:7px 22px;"/>
+                    <button string="Cancel"
+                            class="btn btn-secondary"
+                            special="cancel"
+                            style="font-weight:600;"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
+

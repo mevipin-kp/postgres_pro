@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Security group that gates access to the Postgres Pro app -->
+    <record id="group_postgres_pro" model="res.groups">
+        <field name="name">Access Postgres Pro</field>
+    </record>
+
+    <!-- Auto-grant to system administrators -->
+    <record id="base.group_system" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('postgres_pro.group_postgres_pro'))]"/>
+    </record>
+
+    <!-- Auto-grant to ERP managers -->
+    <record id="base.group_erp_manager" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('postgres_pro.group_postgres_pro'))]"/>
+    </record>
+
+    <!-- Explicitly add admin user to the group -->
+    <record id="base.user_admin" model="res.users">
+        <field name="group_ids" eval="[(4, ref('postgres_pro.group_postgres_pro'))]"/>
+    </record>
+</odoo>

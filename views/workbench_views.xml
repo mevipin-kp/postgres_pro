@@ -1,0 +1,191 @@
+<?xml version="1.0"?>
+<odoo>
+
+    <!-- ═══ List view ═══════════════════════════════════════════════ -->
+    <record id="workbench_list_view" model="ir.ui.view">
+        <field name="name">postgres.pro.list</field>
+        <field name="model">postgres.pro</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not module_installed"
+                  decoration-success="module_installed"
+                  default_order="module_installed desc, id desc"
+                  create="0">
+                <field name="module_installed" column_invisible="1"/>
+                <field name="annotation"      string="Description"/>
+                <field name="required_module" string="Module" optional="show"
+                       decoration-danger="not module_installed"
+                       decoration-success="module_installed"/>
+                <field name="statement"  string="SQL Statement" widget="text" optional="show"/>
+                <field name="row_tally"  string="Last Result"   optional="show"/>
+                <field name="active"     column_invisible="1"/>
+                <button name="open_edit_query_dialog"
+                        type="object"
+                        icon="fa-pencil"
+                        title="Edit this query"
+                        string="Edit"/>
+                <button name="action_delete_query"
+                        type="object"
+                        icon="fa-trash"
+                        title="Delete this query"
+                        string="Delete"
+                        confirm="Permanently delete this query? This cannot be undone."/>
+            </list>
+        </field>
+    </record>
+
+    <!-- ═══ Edit query popup ════════════════════════════════════════ -->
+    <record id="workbench_edit_form_view" model="ir.ui.view">
+        <field name="name">postgres.pro.edit.form</field>
+        <field name="model">postgres.pro</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Edit Query">
+                <sheet>
+                    <group>
+                        <field name="annotation"      string="Description"
+                               placeholder="Short description of this query"/>
+                        <field name="required_module" string="Required Module"
+                               placeholder="e.g. sale, stock, account  (blank = base only)"/>
+                    </group>
+                    <field name="statement" nolabel="1"
+                           placeholder="SELECT * FROM res_partner LIMIT 100"
+                           style="display:block;width:100%;min-height:180px;padding:16px;background:#1e1e2e;color:#cdd6f4;font-family:'Fira Code','Cascadia Code','Consolas',monospace;font-size:13px;line-height:1.7;border:none;border-left:4px solid #71639e;resize:vertical;border-radius:4px;box-sizing:border-box;"/>
+                </sheet>
+                <footer>
+                    <button name="action_save_edit" string="💾  Save Changes" type="object" class="btn-primary"/>
+                    <button special="cancel"        string="Cancel"           class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ═══ Form view ═══════════════════════════════════════════════ -->
+    <record id="workbench_form_view" model="ir.ui.view">
+        <field name="name">postgres.pro.form</field>
+        <field name="model">postgres.pro</field>
+        <field name="priority">1</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="run_statement"          string="▶  Execute"    type="object" class="btn-primary"/>
+                    <button name="open_save_query_wizard" string="💾  Save Query" type="object" class="btn-secondary"/>
+                    <button name="open_pdf_export_dialog" string="📄  PDF"        type="object" class="btn-secondary"/>
+                    <button name="export_csv"             string="📊  CSV"        type="object" class="btn-secondary"/>
+                </header>
+                <sheet>
+
+                    <!-- Module unavailable banner -->
+                    <div invisible="module_installed or not required_module"
+                         style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;">
+                        <span style="font-size:18px;">⚠️</span>
+                        <div>
+                            <span style="font-size:12px;font-weight:700;color:#856404;">Module not installed: </span>
+                            <field name="required_module" readonly="1" nolabel="1"
+                                   style="display:inline;font-size:12px;font-weight:700;color:#856404;border:none;background:transparent;padding:0;margin-left:4px;"/>
+                            <div style="font-size:11px;color:#856404;margin-top:2px;">This query requires the module above. Install it from Apps to run it.</div>
+                        </div>
+                    </div>
+
+                    <!-- Tab bar -->
+                    <div style="display:flex;align-items:flex-end;">
+                        <field name="tab_bar_html" readonly="1" nolabel="1" style="flex:1;margin-bottom:0;"/>
+                    </div>
+
+                    <!-- Editor card -->
+                    <div style="background:#ffffff;border:1px solid #dee2e6;border-top:none;border-radius:0 0 10px 10px;box-shadow:0 2px 8px rgba(0,0,0,.07);overflow:hidden;margin-bottom:12px;">
+                        <div style="background:#71639e;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;">
+                            <span style="color:#fff;font-size:13px;font-weight:700;letter-spacing:.04em;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;">⬡ SQL WORKBENCH</span>
+                            <span invisible="not required_module" style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;background:#ffffff33;color:#fff;">
+                                <field name="required_module" readonly="1" nolabel="1"
+                                       style="display:inline;font-size:10px;color:#fff;border:none;background:transparent;padding:0;"/>
+                            </span>
+                        </div>
+                        <div style="padding:10px 16px 4px;border-bottom:1px solid #f0f0f0;">
+                            <field name="annotation" placeholder="Add a description for this query…" nolabel="1"
+                                   style="width:100%;font-size:12px;color:#6c757d;border:none;outline:none;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;"/>
+                        </div>
+                        <field name="statement" nolabel="1"
+                               placeholder="SELECT * FROM res_partner LIMIT 100"
+                               style="display:block;width:100%;min-height:160px;padding:16px;background:#1e1e2e;color:#cdd6f4;font-family:'Fira Code','Cascadia Code','Consolas','Monaco',monospace;font-size:13px;line-height:1.7;border:none;border-left:4px solid #71639e;outline:none;resize:vertical;border-radius:0;box-sizing:border-box;"/>
+                    </div>
+
+                    <!-- Results panel -->
+                    <div invisible="not result_display">
+                        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                            <span style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#71639e;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;">Query Results</span>
+                            <span style="flex:1;height:1px;background:linear-gradient(to right,#71639e33,transparent)"/>
+                            <field name="row_tally" readonly="1" nolabel="1" invisible="not row_tally"
+                                   style="font-size:11px;color:#6c757d;font-family:-apple-system,'Segoe UI',Roboto,sans-serif"/>
+                        </div>
+                        <field name="result_display" readonly="1" nolabel="1" style="width:100%"/>
+                    </div>
+
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- ═══ Search view ══════════════════════════════════════════════ -->
+    <record id="workbench_search_view" model="ir.ui.view">
+        <field name="name">postgres.pro.search</field>
+        <field name="model">postgres.pro</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="annotation"      string="Description"/>
+                <field name="statement"       string="SQL"/>
+                <field name="required_module" string="Module"/>
+                <separator/>
+                <filter name="available_only" string="✅ Available (module installed)"
+                        domain="[('module_installed', '=', True)]"/>
+                <filter name="unavailable"    string="🔒 Requires module install"
+                        domain="[('module_installed', '=', False)]"/>
+                <separator/>
+                <filter name="no_module" string="Base (no module required)"
+                        domain="['|', ('required_module', '=', False), ('required_module', '=', '')]"/>
+                <separator/>
+                <filter name="only_active"   string="Active"   domain="[('active','=',True)]"/>
+                <filter name="only_archived" string="Archived" domain="[('active','=',False)]"/>
+                <separator/>
+                <filter name="by_module" string="Group by Module"
+                        context="{'group_by': 'required_module'}"/>
+            </search>
+        </field>
+    </record>
+
+    <!-- ═══ Actions ══════════════════════════════════════════════════ -->
+    <record model="ir.actions.server" id="workbench_open_action">
+        <field name="name">Postgres Pro</field>
+        <field name="model_id" ref="postgres_pro.model_postgres_pro"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_open_workbench()</field>
+    </record>
+
+    <record model="ir.actions.act_window" id="workbench_list_action">
+        <field name="name">Saved Queries</field>
+        <field name="res_model">postgres.pro</field>
+        <field name="type">ir.actions.act_window</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_available_only': 1, 'create': False}</field>
+        <field name="target">current</field>
+    </record>
+
+    <!-- ═══ Menu items ═══════════════════════════════════════════════ -->
+    <menuitem id="postgres_pro_app_menu"
+              name="Postgres Pro" sequence="-1"
+              groups="postgres_pro.group_postgres_pro"
+              web_icon="postgres_pro,static/description/icon.png"/>
+
+    <menuitem id="postgres_pro_queries_menu"
+              parent="postgres_pro.postgres_pro_app_menu"
+              name="Postgres Pro" sequence="1"
+              groups="postgres_pro.group_postgres_pro"
+              action="postgres_pro.workbench_open_action"/>
+
+    <menuitem id="postgres_pro_saved_menu"
+              parent="postgres_pro.postgres_pro_app_menu"
+              name="Saved Queries" sequence="2"
+              groups="postgres_pro.group_postgres_pro"
+              action="postgres_pro.workbench_list_action"/>
+
+</odoo>
+

@@ -1,0 +1,862 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo noupdate="1">
+    <!--
+        50 most-used Odoo backend queries — pre-loaded on first install.
+        Organised by category:
+          1-8   · Users & Authentication
+          9-16  · Contacts & Partners
+          17-22 · Sales & CRM
+          23-28 · Inventory & Products
+          29-34 · Accounting & Invoicing
+          35-39 · HR & Employees
+          40-44 · Technical / ORM internals
+          45-50 · PostgreSQL / Database diagnostics
+    -->
+
+    <!-- ══════════════════════════════════════
+         USERS & AUTHENTICATION
+    ══════════════════════════════════════ -->
+
+    <record id="q01_list_users" model="postgres.pro">
+        <field name="annotation">List all internal users (login, name, email, last login)</field>
+        <field name="required_module">base</field>
+        <field name="statement">SELECT
+    u.id,
+    u.login,
+    p.name,
+    p.email,
+    u.active,
+    u.write_date AS last_login
+FROM res_users u
+JOIN res_partner p ON p.id = u.partner_id
+WHERE u.share = FALSE          -- internal users only
+ORDER BY p.name;</field>
+    </record>
+
+    <record id="q02_inactive_users" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Find disabled / archived users</field>
+        <field name="statement">SELECT
+    u.id,
+    u.login,
+    p.name,
+    p.email
+FROM res_users u
+JOIN res_partner p ON p.id = u.partner_id
+WHERE u.active = FALSE
+ORDER BY p.name;</field>
+    </record>
+
+    <record id="q03_users_groups" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Show every user with their security groups</field>
+        <field name="statement">SELECT
+    p.name          AS user_name,
+    u.login,
+    g.name          AS group_name
+FROM res_users u
+JOIN res_partner          p  ON p.id  = u.partner_id
+JOIN res_groups_users_rel gu ON gu.uid = u.id
+JOIN res_groups           g  ON g.id  = gu.gid
+WHERE u.active = TRUE
+ORDER BY p.name, g.name;</field>
+    </record>
+
+    <record id="q04_reset_user_password" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Reset a user password by login (change value before running!)</field>
+        <field name="statement">-- ⚠️  Replace the values below before executing.
+-- The password will be stored hashed by Odoo on next login via the ORM.
+-- This sets a plain-text placeholder; use Odoo's Change Password wizard in production.
+UPDATE res_users
+SET    password = 'NewP@ssw0rd!'
+WHERE  login    = 'user@example.com'
+  AND  active   = TRUE;</field>
+    </record>
+
+    <record id="q05_portal_users" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">List all portal users</field>
+        <field name="statement">SELECT
+    u.id,
+    u.login,
+    p.name,
+    p.email
+FROM res_users u
+JOIN res_partner p ON p.id = u.partner_id
+WHERE u.share = TRUE
+  AND u.active = TRUE
+ORDER BY p.name;</field>
+    </record>
+
+    <record id="q06_user_action_log" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Recent authentication / action log (last 100 entries)</field>
+        <field name="statement">SELECT
+    l.create_date,
+    u.login,
+    p.name          AS user_name
+FROM res_users_log l
+JOIN res_users   u ON u.id = l.create_uid
+JOIN res_partner p ON p.id = u.partner_id
+ORDER BY l.create_date DESC
+LIMIT 100;</field>
+    </record>
+
+    <record id="q07_users_no_group" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Users with no security group assigned</field>
+        <field name="statement">SELECT
+    u.id,
+    u.login,
+    p.name
+FROM res_users u
+JOIN res_partner p ON p.id = u.partner_id
+WHERE u.active = TRUE
+  AND u.id NOT IN (SELECT uid FROM res_groups_users_rel)
+ORDER BY p.name;</field>
+    </record>
+
+    <record id="q08_count_users_by_tz" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Count of active internal users grouped by timezone</field>
+        <field name="statement">SELECT
+    COALESCE(p.tz, 'not set') AS timezone,
+    COUNT(*)                  AS user_count
+FROM res_users u
+JOIN res_partner p ON p.id = u.partner_id
+WHERE u.active = TRUE
+  AND u.share  = FALSE
+GROUP BY p.tz
+ORDER BY user_count DESC;</field>
+    </record>
+
+    <!-- ══════════════════════════════════════
+         CONTACTS & PARTNERS
+    ══════════════════════════════════════ -->
+
+    <record id="q09_duplicate_partner_emails" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Find duplicate email addresses among contacts</field>
+        <field name="statement">SELECT
+    LOWER(email)  AS email,
+    COUNT(*)      AS occurrences,
+    STRING_AGG(name, ', ' ORDER BY name) AS partner_names
+FROM res_partner
+WHERE email IS NOT NULL
+  AND TRIM(email) != ''
+GROUP BY LOWER(email)
+HAVING COUNT(*) > 1
+ORDER BY occurrences DESC;</field>
+    </record>
+
+    <record id="q10_partners_no_email" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Active contacts with no email address on file</field>
+        <field name="statement">SELECT
+    id,
+    name,
+    phone,
+    is_company,
+    type
+FROM res_partner
+WHERE (email IS NULL OR TRIM(email) = '')
+  AND active = TRUE
+  AND type = 'contact'
+ORDER BY name;</field>
+    </record>
+
+    <record id="q11_top_customers" model="postgres.pro">
+        <field name="required_module">sale</field>
+        <field name="annotation">Top 20 customers by number of confirmed sales orders</field>
+        <field name="statement">SELECT
+    p.name              AS customer,
+    COUNT(s.id)         AS order_count,
+    SUM(s.amount_total) AS total_revenue
+FROM sale_order s
+JOIN res_partner p ON p.id = s.partner_id
+WHERE s.state IN ('sale', 'done')
+GROUP BY p.id, p.name
+ORDER BY total_revenue DESC
+LIMIT 20;</field>
+    </record>
+
+    <record id="q12_partners_by_country" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Count of active partners grouped by country</field>
+        <field name="statement">SELECT
+    COALESCE(rc.name->>'en_US', rc.name::text, 'Unknown') AS country,
+    COUNT(p.id) AS partner_count
+FROM res_partner p
+LEFT JOIN res_country rc ON rc.id = p.country_id
+WHERE p.active = TRUE
+  AND p.is_company = TRUE
+GROUP BY rc.id, rc.name
+ORDER BY partner_count DESC
+LIMIT 30;</field>
+    </record>
+
+    <record id="q13_merge_candidate_partners" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Potential duplicate contacts (same name, different IDs)</field>
+        <field name="statement">SELECT
+    LOWER(TRIM(name)) AS normalised_name,
+    COUNT(*)          AS copies,
+    STRING_AGG(id::text, ', ' ORDER BY id) AS ids
+FROM res_partner
+WHERE active = TRUE
+GROUP BY LOWER(TRIM(name))
+HAVING COUNT(*) > 1
+ORDER BY copies DESC
+LIMIT 50;</field>
+    </record>
+
+    <record id="q14_partner_with_address" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">All companies with their full address</field>
+        <field name="statement">SELECT
+    p.id,
+    p.name,
+    p.street,
+    p.street2,
+    p.city,
+    st.name  AS state,
+    rc.name->>'en_US' AS country,
+    p.zip
+FROM res_partner p
+LEFT JOIN res_country_state st ON st.id = p.state_id
+LEFT JOIN res_country        rc ON rc.id = p.country_id
+WHERE p.is_company = TRUE
+  AND p.active     = TRUE
+ORDER BY p.name;</field>
+    </record>
+
+    <record id="q15_supplier_list" model="postgres.pro">
+        <field name="required_module">purchase</field>
+        <field name="annotation">All active suppliers (vendor rank &gt; 0)</field>
+        <field name="statement">SELECT
+    p.id,
+    p.name,
+    p.email,
+    p.phone,
+    p.supplier_rank
+FROM res_partner p
+WHERE p.supplier_rank > 0
+  AND p.active = TRUE
+ORDER BY p.supplier_rank DESC, p.name;</field>
+    </record>
+
+    <record id="q16_unsubscribed_partners" model="postgres.pro">
+        <field name="required_module">mail</field>
+        <field name="annotation">Email addresses on the mail blacklist (unsubscribed)</field>
+        <field name="statement">SELECT
+    b.id,
+    b.email,
+    b.active,
+    b.create_date AS blacklisted_on
+FROM mail_blacklist b
+WHERE b.active = TRUE
+ORDER BY b.create_date DESC;</field>
+    </record>
+
+    <!-- ══════════════════════════════════════
+         SALES & CRM
+    ══════════════════════════════════════ -->
+
+    <record id="q17_sales_by_month" model="postgres.pro">
+        <field name="required_module">sale</field>
+        <field name="annotation">Monthly confirmed sales revenue for the current year</field>
+        <field name="statement">SELECT
+    TO_CHAR(DATE_TRUNC('month', date_order), 'YYYY-MM') AS month,
+    COUNT(*)                                             AS orders,
+    SUM(amount_untaxed)                                  AS revenue_excl_tax,
+    SUM(amount_total)                                    AS revenue_incl_tax
+FROM sale_order
+WHERE state IN ('sale', 'done')
+  AND EXTRACT(YEAR FROM date_order) = EXTRACT(YEAR FROM NOW())
+GROUP BY DATE_TRUNC('month', date_order)
+ORDER BY month;</field>
+    </record>
+
+    <record id="q18_open_quotations" model="postgres.pro">
+        <field name="required_module">sale</field>
+        <field name="annotation">All open quotations (draft / sent) older than 7 days</field>
+        <field name="statement">SELECT
+    s.name          AS quotation,
+    p.name          AS customer,
+    s.date_order,
+    s.amount_total,
+    s.user_id
+FROM sale_order s
+JOIN res_partner p ON p.id = s.partner_id
+WHERE s.state IN ('draft', 'sent')
+  AND s.date_order &lt; NOW() - INTERVAL '7 days'
+ORDER BY s.date_order;</field>
+    </record>
+
+    <record id="q19_crm_pipeline" model="postgres.pro">
+        <field name="required_module">crm</field>
+        <field name="annotation">CRM pipeline — open leads/opportunities by stage</field>
+        <field name="statement">SELECT
+    cs.name         AS stage,
+    COUNT(l.id)     AS count,
+    SUM(l.expected_revenue) AS expected_revenue
+FROM crm_lead l
+JOIN crm_stage cs ON cs.id = l.stage_id
+WHERE l.active = TRUE
+  AND l.probability &lt; 100
+GROUP BY cs.id, cs.name, cs.sequence
+ORDER BY cs.sequence;</field>
+    </record>
+
+    <record id="q20_sales_by_salesperson" model="postgres.pro">
+        <field name="required_module">sale</field>
+        <field name="annotation">Sales revenue grouped by salesperson (current year)</field>
+        <field name="statement">SELECT
+    p.name           AS salesperson,
+    COUNT(s.id)      AS orders,
+    SUM(s.amount_total) AS total_revenue
+FROM sale_order s
+JOIN res_users   u ON u.id = s.user_id
+JOIN res_partner p ON p.id = u.partner_id
+WHERE s.state IN ('sale', 'done')
+  AND EXTRACT(YEAR FROM s.date_order) = EXTRACT(YEAR FROM NOW())
+GROUP BY u.id, p.name
+ORDER BY total_revenue DESC;</field>
+    </record>
+
+    <record id="q21_undelivered_orders" model="postgres.pro">
+        <field name="required_module">sale_stock</field>
+        <field name="annotation">Confirmed sale orders with pending delivery (not fully delivered)</field>
+        <field name="statement">SELECT
+    s.name          AS sale_order,
+    p.name          AS customer,
+    s.date_order,
+    s.amount_total,
+    s.delivery_status
+FROM sale_order s
+JOIN res_partner p ON p.id = s.partner_id
+WHERE s.state = 'sale'
+  AND s.delivery_status NOT IN ('full')
+ORDER BY s.date_order;</field>
+    </record>
+
+    <record id="q22_order_lines_discount" model="postgres.pro">
+        <field name="required_module">sale</field>
+        <field name="annotation">Sale order lines where a discount was applied</field>
+        <field name="statement">SELECT
+    s.name          AS sale_order,
+    p.name          AS customer,
+    pt.name->>'en_US' AS product,
+    l.product_uom_qty,
+    l.price_unit,
+    l.discount,
+    l.price_subtotal
+FROM sale_order_line l
+JOIN sale_order  s  ON s.id  = l.order_id
+JOIN res_partner p  ON p.id  = s.partner_id
+JOIN product_product pp ON pp.id = l.product_id
+JOIN product_template pt ON pt.id = pp.product_tmpl_id
+WHERE l.discount > 0
+  AND s.state IN ('sale', 'done')
+ORDER BY l.discount DESC
+LIMIT 100;</field>
+    </record>
+
+    <!-- ══════════════════════════════════════
+         INVENTORY & PRODUCTS
+    ══════════════════════════════════════ -->
+
+    <record id="q23_stock_on_hand" model="postgres.pro">
+        <field name="required_module">stock</field>
+        <field name="annotation">Current stock on hand per product and location</field>
+        <field name="statement">SELECT
+    pt.name->>'en_US'    AS product,
+    pp.default_code      AS ref,
+    sl.complete_name     AS location,
+    SUM(sq.quantity)     AS qty_on_hand,
+    SUM(sq.reserved_quantity) AS qty_reserved
+FROM stock_quant sq
+JOIN product_product  pp ON pp.id = sq.product_id
+JOIN product_template pt ON pt.id = pp.product_tmpl_id
+JOIN stock_location   sl ON sl.id = sq.location_id
+WHERE sl.usage = 'internal'
+GROUP BY pt.name, pp.default_code, sl.complete_name
+HAVING SUM(sq.quantity) != 0
+ORDER BY product, location;</field>
+    </record>
+
+    <record id="q24_negative_stock" model="postgres.pro">
+        <field name="required_module">stock</field>
+        <field name="annotation">Products with negative stock (data quality issue)</field>
+        <field name="statement">SELECT
+    pt.name->>'en_US'    AS product,
+    pp.default_code      AS ref,
+    sl.complete_name     AS location,
+    SUM(sq.quantity)     AS qty_on_hand
+FROM stock_quant sq
+JOIN product_product  pp ON pp.id = sq.product_id
+JOIN product_template pt ON pt.id = pp.product_tmpl_id
+JOIN stock_location   sl ON sl.id = sq.location_id
+WHERE sl.usage = 'internal'
+GROUP BY pt.name, pp.default_code, sl.complete_name
+HAVING SUM(sq.quantity) &lt; 0
+ORDER BY qty_on_hand;</field>
+    </record>
+
+    <record id="q25_products_no_sales_price" model="postgres.pro">
+        <field name="required_module">product</field>
+        <field name="annotation">Active products with no sales price set</field>
+        <field name="statement">SELECT
+    pt.id,
+    pt.name->>'en_US' AS product,
+    pt.default_code   AS ref,
+    pt.type
+FROM product_template pt
+WHERE pt.active     = TRUE
+  AND pt.sale_ok    = TRUE
+  AND (pt.list_price IS NULL OR pt.list_price = 0)
+ORDER BY pt.name->>'en_US';</field>
+    </record>
+
+    <record id="q26_slow_moving_products" model="postgres.pro">
+        <field name="required_module">stock</field>
+        <field name="annotation">Products with stock but no sales in the last 90 days</field>
+        <field name="statement">SELECT
+    pt.name->>'en_US' AS product,
+    pp.default_code   AS ref,
+    SUM(sq.quantity)  AS qty_on_hand
+FROM stock_quant sq
+JOIN product_product  pp ON pp.id = sq.product_id
+JOIN product_template pt ON pt.id = pp.product_tmpl_id
+JOIN stock_location   sl ON sl.id = sq.location_id
+WHERE sl.usage = 'internal'
+  AND sq.quantity > 0
+  AND pp.id NOT IN (
+      SELECT DISTINCT product_id
+      FROM   sale_order_line sol
+      JOIN   sale_order s ON s.id = sol.order_id
+      WHERE  s.state IN ('sale','done')
+        AND  s.date_order >= NOW() - INTERVAL '90 days'
+  )
+GROUP BY pt.name, pp.default_code
+ORDER BY qty_on_hand DESC
+LIMIT 50;</field>
+    </record>
+
+    <record id="q27_pending_receipts" model="postgres.pro">
+        <field name="required_module">stock</field>
+        <field name="annotation">Pending incoming shipments (receipts not yet validated)</field>
+        <field name="statement">SELECT
+    sp.name                AS transfer,
+    p.name                 AS vendor,
+    sp.scheduled_date,
+    pt.name->>'en_US'      AS product,
+    sm.product_uom_qty     AS qty_expected,
+    sm.quantity            AS qty_done
+FROM stock_picking sp
+JOIN stock_move     sm ON sm.picking_id = sp.id
+JOIN product_product  pp ON pp.id = sm.product_id
+JOIN product_template pt ON pt.id = pp.product_tmpl_id
+LEFT JOIN res_partner p  ON p.id  = sp.partner_id
+WHERE sp.state IN ('assigned', 'confirmed', 'waiting')
+  AND sp.picking_type_code = 'incoming'
+ORDER BY sp.scheduled_date;</field>
+    </record>
+
+    <record id="q28_product_category_count" model="postgres.pro">
+        <field name="required_module">product</field>
+        <field name="annotation">Count of active products per internal category</field>
+        <field name="statement">SELECT
+    pc.complete_name   AS category,
+    COUNT(pt.id)       AS product_count
+FROM product_template pt
+JOIN product_category pc ON pc.id = pt.categ_id
+WHERE pt.active     = TRUE
+GROUP BY pc.id, pc.complete_name
+ORDER BY product_count DESC;</field>
+    </record>
+
+    <!-- ══════════════════════════════════════
+         ACCOUNTING & INVOICING
+    ══════════════════════════════════════ -->
+
+    <record id="q29_overdue_invoices" model="postgres.pro">
+        <field name="required_module">account</field>
+        <field name="annotation">All overdue (unpaid) customer invoices</field>
+        <field name="statement">SELECT
+    m.name                 AS invoice,
+    p.name                 AS customer,
+    m.invoice_date,
+    m.invoice_date_due,
+    m.amount_total,
+    m.amount_residual,
+    AGE(NOW(), m.invoice_date_due::timestamp) AS overdue_by
+FROM account_move m
+JOIN res_partner p ON p.id = m.partner_id
+WHERE m.move_type    = 'out_invoice'
+  AND m.state        = 'posted'
+  AND m.payment_state IN ('not_paid', 'partial')
+  AND m.invoice_date_due &lt; CURRENT_DATE
+ORDER BY m.invoice_date_due;</field>
+    </record>
+
+    <record id="q30_revenue_by_month" model="postgres.pro">
+        <field name="required_module">account</field>
+        <field name="annotation">Monthly invoiced revenue for the current year</field>
+        <field name="statement">SELECT
+    TO_CHAR(DATE_TRUNC('month', invoice_date), 'YYYY-MM') AS month,
+    COUNT(*)              AS invoices,
+    SUM(amount_untaxed)   AS revenue_excl_tax,
+    SUM(amount_total)     AS revenue_incl_tax
+FROM account_move
+WHERE move_type    = 'out_invoice'
+  AND state        = 'posted'
+  AND EXTRACT(YEAR FROM invoice_date) = EXTRACT(YEAR FROM NOW())
+GROUP BY DATE_TRUNC('month', invoice_date)
+ORDER BY month;</field>
+    </record>
+
+    <record id="q31_unpaid_vendor_bills" model="postgres.pro">
+        <field name="required_module">account</field>
+        <field name="annotation">Unpaid vendor bills (accounts payable)</field>
+        <field name="statement">SELECT
+    m.name                 AS bill,
+    p.name                 AS vendor,
+    m.invoice_date,
+    m.invoice_date_due,
+    m.amount_total,
+    m.amount_residual
+FROM account_move m
+JOIN res_partner p ON p.id = m.partner_id
+WHERE m.move_type    = 'in_invoice'
+  AND m.state        = 'posted'
+  AND m.payment_state IN ('not_paid', 'partial')
+ORDER BY m.invoice_date_due;</field>
+    </record>
+
+    <record id="q32_top_revenue_products" model="postgres.pro">
+        <field name="required_module">account</field>
+        <field name="annotation">Top 20 products by invoiced revenue</field>
+        <field name="statement">SELECT
+    pt.name->>'en_US'     AS product,
+    COUNT(DISTINCT m.id)  AS invoice_count,
+    SUM(l.quantity)       AS total_qty,
+    SUM(l.price_subtotal) AS total_revenue
+FROM account_move_line l
+JOIN account_move     m  ON m.id  = l.move_id
+JOIN product_product  pp ON pp.id = l.product_id
+JOIN product_template pt ON pt.id = pp.product_tmpl_id
+WHERE m.move_type = 'out_invoice'
+  AND m.state     = 'posted'
+GROUP BY pt.name
+ORDER BY total_revenue DESC
+LIMIT 20;</field>
+    </record>
+
+    <record id="q33_account_balances" model="postgres.pro">
+        <field name="required_module">account</field>
+        <field name="annotation">Current balance per account (chart of accounts summary)</field>
+        <field name="statement">SELECT
+    a.code,
+    a.name,
+    a.account_type,
+    SUM(l.debit - l.credit) AS balance
+FROM account_account a
+JOIN account_move_line l ON l.account_id = a.id
+JOIN account_move      m ON m.id = l.move_id
+WHERE m.state = 'posted'
+GROUP BY a.id, a.code, a.name, a.account_type
+HAVING SUM(l.debit - l.credit) != 0
+ORDER BY a.code;</field>
+    </record>
+
+    <record id="q34_cash_flow_current_month" model="postgres.pro">
+        <field name="required_module">account</field>
+        <field name="annotation">Payments received and made in the current month</field>
+        <field name="statement">SELECT
+    p.payment_type,
+    COUNT(*)           AS count,
+    SUM(p.amount)      AS total_amount,
+    p.currency_id
+FROM account_payment p
+WHERE p.state         = 'posted'
+  AND DATE_TRUNC('month', p.date) = DATE_TRUNC('month', NOW())
+GROUP BY p.payment_type, p.currency_id
+ORDER BY p.payment_type;</field>
+    </record>
+
+    <!-- ══════════════════════════════════════
+         HR & EMPLOYEES
+    ══════════════════════════════════════ -->
+
+    <record id="q35_employee_list" model="postgres.pro">
+        <field name="required_module">hr</field>
+        <field name="annotation">All active employees with department and job title</field>
+        <field name="statement">SELECT
+    e.id,
+    e.name,
+    d.name  AS department,
+    j.name  AS job_position,
+    e.work_email,
+    e.mobile_phone,
+    e.date_start AS hire_date
+FROM hr_employee e
+LEFT JOIN hr_department  d ON d.id = e.department_id
+LEFT JOIN hr_job         j ON j.id = e.job_id
+WHERE e.active = TRUE
+ORDER BY d.name, e.name;</field>
+    </record>
+
+    <record id="q36_employees_by_department" model="postgres.pro">
+        <field name="required_module">hr</field>
+        <field name="annotation">Headcount per department</field>
+        <field name="statement">SELECT
+    COALESCE(d.name, 'No Department') AS department,
+    COUNT(e.id)                        AS headcount
+FROM hr_employee e
+LEFT JOIN hr_department d ON d.id = e.department_id
+WHERE e.active = TRUE
+GROUP BY d.id, d.name
+ORDER BY headcount DESC;</field>
+    </record>
+
+    <record id="q37_pending_leave_requests" model="postgres.pro">
+        <field name="required_module">hr_holidays</field>
+        <field name="annotation">Leave requests awaiting approval</field>
+        <field name="statement">SELECT
+    e.name           AS employee,
+    d.name           AS department,
+    lt.name          AS leave_type,
+    l.date_from,
+    l.date_to,
+    l.number_of_days,
+    l.state
+FROM hr_leave l
+JOIN hr_employee        e  ON e.id  = l.employee_id
+LEFT JOIN hr_department d  ON d.id  = e.department_id
+JOIN hr_leave_type      lt ON lt.id = l.holiday_status_id
+WHERE l.state = 'confirm'
+ORDER BY l.date_from;</field>
+    </record>
+
+    <record id="q38_employee_contracts" model="postgres.pro">
+        <field name="required_module">hr_contract</field>
+        <field name="annotation">Active employee contracts with wage</field>
+        <field name="statement">SELECT
+    e.name              AS employee,
+    c.name              AS contract,
+    c.date_start,
+    c.date_end,
+    c.wage,
+    c.state
+FROM hr_contract c
+JOIN hr_employee e ON e.id = c.employee_id
+WHERE c.state IN ('open', 'pending')
+  AND e.active = TRUE
+ORDER BY e.name;</field>
+    </record>
+
+    <record id="q39_attendance_this_month" model="postgres.pro">
+        <field name="required_module">hr_attendance</field>
+        <field name="annotation">Total worked hours per employee this month</field>
+        <field name="statement">SELECT
+    e.name                                AS employee,
+    COUNT(a.id)                           AS check_ins,
+    ROUND(SUM(a.worked_hours)::numeric, 2) AS total_hours
+FROM hr_attendance a
+JOIN hr_employee e ON e.id = a.employee_id
+WHERE DATE_TRUNC('month', a.check_in) = DATE_TRUNC('month', NOW())
+GROUP BY e.id, e.name
+ORDER BY total_hours DESC;</field>
+    </record>
+
+    <!-- ══════════════════════════════════════
+         TECHNICAL / ORM INTERNALS
+    ══════════════════════════════════════ -->
+
+    <record id="q40_installed_modules" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">All installed Odoo modules with version</field>
+        <field name="statement">SELECT
+    name,
+    shortdesc,
+    latest_version,
+    state,
+    author
+FROM ir_module_module
+WHERE state = 'installed'
+ORDER BY name;</field>
+    </record>
+
+    <record id="q41_large_attachments" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Top 30 largest file attachments stored in the database</field>
+        <field name="statement">SELECT
+    a.id,
+    a.name                              AS filename,
+    a.res_model,
+    a.res_id,
+    a.mimetype,
+    pg_size_pretty(a.file_size::bigint) AS size
+FROM ir_attachment a
+WHERE a.type = 'binary'
+  AND a.store_fname IS NOT NULL
+ORDER BY a.file_size DESC NULLS LAST
+LIMIT 30;</field>
+    </record>
+
+    <record id="q42_scheduled_actions" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">All active scheduled actions (cron jobs) and their last run</field>
+        <field name="statement">SELECT
+    c.id,
+    c.cron_name         AS cron_name,
+    a.name              AS action_name,
+    c.active,
+    c.interval_number,
+    c.interval_type,
+    c.nextcall,
+    c.lastcall,
+    c.priority
+FROM ir_cron c
+LEFT JOIN ir_act_server a ON a.id = c.ir_actions_server_id
+WHERE c.active = TRUE
+ORDER BY c.nextcall;</field>
+    </record>
+
+    <record id="q43_mail_queue" model="postgres.pro">
+        <field name="required_module">mail</field>
+        <field name="annotation">Emails stuck in the outgoing mail queue</field>
+        <field name="statement">SELECT
+    mm.id,
+    msg.subject,
+    msg.email_from,
+    mm.email_to,
+    mm.state,
+    mm.failure_type,
+    mm.failure_reason,
+    mm.scheduled_date,
+    mm.create_date
+FROM mail_mail mm
+JOIN mail_message msg ON msg.id = mm.mail_message_id
+WHERE mm.state IN ('outgoing', 'exception')
+ORDER BY mm.create_date DESC
+LIMIT 50;</field>
+    </record>
+
+    <record id="q44_audit_log_recent" model="postgres.pro">
+        <field name="required_module">mail</field>
+        <field name="annotation">Recent chatter messages / log notes (last 200)</field>
+        <field name="statement">SELECT
+    m.id,
+    m.date,
+    m.model,
+    m.res_id,
+    m.message_type,
+    m.subtype_id,
+    p.name AS author,
+    LEFT(m.body, 120) AS preview
+FROM mail_message m
+LEFT JOIN res_partner p ON p.id = m.author_id
+WHERE m.message_type IN ('comment', 'email')
+ORDER BY m.date DESC
+LIMIT 200;</field>
+    </record>
+
+    <!-- ══════════════════════════════════════
+         POSTGRESQL / DATABASE DIAGNOSTICS
+    ══════════════════════════════════════ -->
+
+    <record id="q45_pg_version" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">PostgreSQL server version and current database info</field>
+        <field name="statement">SELECT
+    VERSION()                         AS pg_version,
+    CURRENT_DATABASE()                AS database,
+    CURRENT_USER                      AS connected_as,
+    pg_size_pretty(pg_database_size(CURRENT_DATABASE())) AS db_size;</field>
+    </record>
+
+    <record id="q46_largest_tables" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Top 20 largest tables in the current Odoo database</field>
+        <field name="statement">SELECT
+    relname                              AS table_name,
+    pg_size_pretty(pg_total_relation_size(oid)) AS total_size,
+    pg_size_pretty(pg_relation_size(oid))       AS data_size,
+    pg_size_pretty(pg_total_relation_size(oid)
+                   - pg_relation_size(oid))     AS index_size,
+    reltuples::bigint                           AS estimated_rows
+FROM pg_class
+WHERE relkind = 'r'
+  AND relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = 'public')
+ORDER BY pg_total_relation_size(oid) DESC
+LIMIT 20;</field>
+    </record>
+
+    <record id="q47_long_running_queries" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Active queries running longer than 5 seconds</field>
+        <field name="statement">SELECT
+    pid,
+    now() - pg_stat_activity.query_start AS duration,
+    query,
+    state
+FROM pg_stat_activity
+WHERE state != 'idle'
+  AND (now() - pg_stat_activity.query_start) > INTERVAL '5 seconds'
+ORDER BY duration DESC;</field>
+    </record>
+
+    <record id="q48_index_usage" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Tables with low index hit rate (potential missing indexes)</field>
+        <field name="statement">SELECT
+    relname                                      AS table_name,
+    seq_scan,
+    idx_scan,
+    ROUND(
+        100.0 * idx_scan / NULLIF(seq_scan + idx_scan, 0), 2
+    )                                            AS index_hit_rate_pct,
+    n_live_tup                                   AS live_rows
+FROM pg_stat_user_tables
+WHERE seq_scan + idx_scan > 100
+ORDER BY index_hit_rate_pct ASC NULLS LAST
+LIMIT 20;</field>
+    </record>
+
+    <record id="q49_bloat_check" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Tables with high dead tuple count (candidates for VACUUM)</field>
+        <field name="statement">SELECT
+    relname        AS table_name,
+    n_live_tup     AS live_rows,
+    n_dead_tup     AS dead_rows,
+    ROUND(
+        100.0 * n_dead_tup / NULLIF(n_live_tup + n_dead_tup, 0), 2
+    )              AS dead_pct,
+    last_autovacuum,
+    last_autoanalyze
+FROM pg_stat_user_tables
+WHERE n_dead_tup > 1000
+ORDER BY dead_rows DESC
+LIMIT 20;</field>
+    </record>
+
+    <record id="q50_lock_monitor" model="postgres.pro">
+        <field name="required_module">base</field>
+        <field name="annotation">Current lock conflicts between database sessions</field>
+        <field name="statement">SELECT
+    blocked.pid                      AS blocked_pid,
+    blocked.query                    AS blocked_query,
+    blocking.pid                     AS blocking_pid,
+    blocking.query                   AS blocking_query,
+    now() - blocked.query_start      AS blocked_for
+FROM pg_stat_activity blocked
+JOIN pg_stat_activity blocking
+    ON blocking.pid = ANY(pg_blocking_pids(blocked.pid))
+WHERE cardinality(pg_blocking_pids(blocked.pid)) > 0;</field>
+    </record>
+
+</odoo>

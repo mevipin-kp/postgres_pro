@@ -1,0 +1,210 @@
+<?xml version="1.0"?>
+
+<odoo>
+    <!-- ═══════════════════════════════════════════════════════════════
+         QWeb template — PDF output styled to match the UI table exactly
+    ════════════════════════════════════════════════════════════════════ -->
+    <template id="workbench_pdf_template">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+
+                <div class="article">
+
+                    <!-- ── Page-level styles injected once ──────────────── -->
+                    <style>
+                        body, table, th, td {
+                            font-family: -apple-system, "Segoe UI", Roboto,
+                                         Helvetica, Arial, sans-serif;
+                            font-size: 11px;
+                            color: #212529;
+                        }
+                        .wb-title {
+                            text-align: center;
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: #71639e;
+                            margin-bottom: 10px;
+                            padding: 6px 0;
+                            border-bottom: 2px solid #71639e;
+                            word-break: break-word;
+                        }
+                        /* Outer card */
+                        .wb-card {
+                            width: 100%;
+                            border-radius: 8px;
+                            overflow: hidden;
+                            border: 1px solid #dee2e6;
+                            box-shadow: 0 2px 8px rgba(0,0,0,.08);
+                        }
+                        /* Full-width table */
+                        .wb-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            table-layout: auto;
+                        }
+                        /* Header cells */
+                        .wb-table thead tr {
+                            background: #71639e;
+                            background-color: #71639e;
+                        }
+                        .wb-table thead th {
+                            padding: 9px 12px;
+                            text-align: left;
+                            font-size: 9px;
+                            font-weight: 700;
+                            letter-spacing: .06em;
+                            text-transform: uppercase;
+                            color: #ffffff;
+                            background-color: #71639e;
+                            border: 1px solid rgba(255,255,255,.18);
+                            white-space: nowrap;
+                        }
+                        /* Gutter th (row-number column header) */
+                        .wb-table thead th.wb-gutter {
+                            width: 32px;
+                            min-width: 32px;
+                            background: transparent;
+                            border: none;
+                        }
+                        /* Data rows */
+                        .wb-table tbody tr.wb-odd  { background-color: #ffffff; }
+                        .wb-table tbody tr.wb-even { background-color: #eef4fb; }
+                        /* Row-number cell */
+                        .wb-table tbody td.wb-seq {
+                            text-align: center;
+                            vertical-align: middle;
+                            padding: 5px 6px;
+                            border: 1px solid #dee2e6;
+                            width: 32px;
+                            min-width: 32px;
+                        }
+                        /* Pill badge */
+                        .wb-badge {
+                            display: inline-block;
+                            background: #4361ee;
+                            color: #ffffff;
+                            border-radius: 10px;
+                            padding: 1px 7px;
+                            font-size: 9px;
+                            font-weight: 700;
+                        }
+                        /* Data cells */
+                        .wb-table tbody td.wb-cell {
+                            padding: 7px 12px;
+                            border: 1px solid #dee2e6;
+                            text-align: left;
+                            vertical-align: middle;
+                            word-break: break-word;
+                        }
+                        /* No-data notice */
+                        .wb-empty {
+                            padding: 20px;
+                            text-align: center;
+                            color: #6c757d;
+                            font-style: italic;
+                        }
+                    </style>
+
+                    <!-- ── Statement title ───────────────────────────────── -->
+                    <div class="wb-title">
+                        <t t-out="doc.statement or ''"/>
+                    </div>
+
+                    <!-- ── Fetch result set ──────────────────────────────── -->
+                    <t t-set="fetch_result" t-value="doc.fetch_tabular_data(doc.statement)"/>
+                    <t t-set="col_names"    t-value="fetch_result[0]"/>
+                    <t t-set="data_rows"    t-value="fetch_result[1]"/>
+
+                    <!-- ── Table ─────────────────────────────────────────── -->
+                    <t t-if="col_names and data_rows">
+                        <div style="width:100%; border:1px solid #dee2e6; border-radius:6px; overflow:hidden;">
+                            <table style="width:100%; border-collapse:collapse; table-layout:auto;">
+
+                                <thead>
+                                    <tr style="background: #71639e; background-color: #71639e;">
+                                        <!-- blank gutter above row-number column -->
+                                        <th style="width:32px; min-width:32px; background-color:#71639e; border:none;"></th>
+                                        <t t-foreach="col_names" t-as="col">
+                                            <th style="padding:9px 12px; text-align:left; font-size:9px; font-weight:700;
+                                                       letter-spacing:.06em; text-transform:uppercase; color:#ffffff;
+                                                       background-color:#71639e; border:1px solid rgba(255,255,255,.3);
+                                                       white-space:nowrap;">
+                                                <t t-out="str(col)"/>
+                                            </th>
+                                        </t>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    <t t-foreach="data_rows" t-as="data_row">
+                                        <!-- inline background-color — wkhtmltopdf ignores class-based bg on tr -->
+                                        <tr t-att-style="'background-color:' + ('#eef4fb' if data_row_index % 2 == 1 else '#ffffff') + ';'">
+
+                                            <!-- row-number — plain bold number, no badge -->
+                                            <td style="text-align:center; vertical-align:middle; padding:5px 6px;
+                                                       border:1px solid #dee2e6; width:32px; min-width:32px;
+                                                       font-weight:700; font-size:11px; color:#555555;">
+                                                <t t-out="1 + data_row_index"/>
+                                            </td>
+
+                                            <!-- data cells -->
+                                            <t t-foreach="data_row" t-as="cell_val">
+                                                <td style="padding:7px 12px; border:1px solid #dee2e6;
+                                                           text-align:left; vertical-align:middle;
+                                                           word-break:break-word;">
+                                                    <t t-out="str(cell_val) if (cell_val is not None) else ''"/>
+                                                </td>
+                                            </t>
+
+                                        </tr>
+                                    </t>
+                                </tbody>
+
+                            </table>
+                        </div>
+                    </t>
+
+                    <!-- ── Empty-result notice ───────────────────────────── -->
+                    <t t-if="not (col_names and data_rows)">
+                        <div class="wb-empty">
+                            This statement returned no tabular result.
+                        </div>
+                    </t>
+
+                </div><!-- .article -->
+
+            </t>
+        </t>
+    </template>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         Paper format — A4 landscape, minimal margins
+    ════════════════════════════════════════════════════════════════════ -->
+    <record id="workbench_paper_format" model="report.paperformat">
+        <field name="name">Postgres Pro paper format</field>
+        <field name="default" eval="False"/>
+        <field name="format">A4</field>
+        <field name="page_height">0</field>
+        <field name="page_width">0</field>
+        <field name="orientation">Landscape</field>
+        <field name="margin_top">8</field>
+        <field name="margin_bottom">8</field>
+        <field name="margin_left">8</field>
+        <field name="margin_right">8</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">3</field>
+        <field name="dpi">96</field>
+    </record>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         Report action
+    ════════════════════════════════════════════════════════════════════ -->
+    <record id="action_export_pdf" model="ir.actions.report">
+        <field name="name">Query result</field>
+        <field name="model">postgres.pro</field>
+        <field name="report_name">postgres_pro.workbench_pdf_template</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="paperformat_id" ref="postgres_pro.workbench_paper_format"/>
+    </record>
+</odoo>
+
